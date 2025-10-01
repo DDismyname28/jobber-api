@@ -1,0 +1,16 @@
+# Ignore everything
+*
+
+# But not these
+!.gitignore
+!src/
+!composer.json
+!composer.lock
+!wash-window-app.php
+!index.php
+
+# Inside src, ignore everything first
+src/*
+# Then allow js and includes
+!src/js/
+!src/includes/

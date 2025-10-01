@@ -1,0 +1,24 @@
+{
+  "name": "hiiinc/wash-window-app",
+  "description": "Integrates Jobber API",
+  "type": "wordpress-plugin",
+  "autoload": {
+    "psr-4": {
+      "WashWindowApp\\": "src/includes/"
+    }
+  },
+  "authors": [
+    {
+      "name": "Djofil Demerin",
+      "email": "djofil@hiiinc.net"
+    }
+  ],
+  "require": {
+    "guzzlehttp/guzzle": "^7.10"
+  },
+  "config": {
+    "platform": {
+      "php": "7.4.0"
+    }
+  }
+}
