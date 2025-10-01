@@ -9,8 +9,11 @@
 !wash-window-app.php
 !index.php
 
-# Inside src, ignore everything first
+# Ignore all inside src
 src/*
-# Then allow js and includes
+
+# Unignore js and includes and their contents
 !src/js/
+!src/js/**
 !src/includes/
+!src/includes/**
