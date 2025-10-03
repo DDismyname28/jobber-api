@@ -184,6 +184,163 @@ class JobberService {
       }
     }
 
-    return $this->createClient($data);
+    $clientResult = $this->createClient($data);
+    if ((!$clientResult['success']) || ($clientResult['success'] && $clientResult['exists'] == true)) {
+      return $clientResult;
+    }
+
+    $requestResult = $this->createRequestWithDetails($data, $clientResult['clientId']);
+
+    return [
+      'success' => $requestResult['success'],
+      'data' => [
+        'clientId' => $clientResult['clientId'],
+        'requestId' => $requestResult['requestId'] ?? null,
+        'status' => $requestResult['status'] ?? null,
+        'rawResponse' => $requestResult['rawResponse'] ?? null,
+        'rawInput' => $data,
+        'clientCreated' => $clientResult
+      ]
+    ];
+  }
+
+
+  public function createRequestWithDetails(array $data, string $clientId): array {
+    try {
+      // Step 1: Create Property
+      $propertyMutation = <<<GQL
+        mutation CreateProperty(\$clientId: EncodedId!, \$input: PropertyCreateInput!) {
+          propertyCreate(clientId: \$clientId, input: \$input) {
+            properties {
+              id
+            }
+            userErrors {
+              message
+              path
+            }
+          }
+        }
+      GQL;
+
+      $propertyPayload = [
+        'clientId' => $clientId,
+        'input' => [
+          'properties' => [[
+            'name' => 'Primary Property',
+            'address' => [
+              'street1' => sanitize_text_field($data['street'] ?? ''),
+              'city' => sanitize_text_field($data['city'] ?? ''),
+              'province' => sanitize_text_field($data['state'] ?? ''),
+              'country' => 'PH',
+              'postalCode' => sanitize_text_field($data['zip'] ?? ''),
+            ]
+          ]]
+        ]
+      ];
+
+
+      $propertyResponse = $this->client->post('', [
+        'headers' => $this->headers(),
+        'json' => ['query' => $propertyMutation, 'variables' => $propertyPayload],
+      ]);
+
+      $propertyResult = json_decode($propertyResponse->getBody(), true);
+      $properties = $propertyResult['data']['propertyCreate']['properties'] ?? [];
+      $propertyId = $properties[0]['id'] ?? null;
+
+      if (!$propertyId) {
+        return [
+          'success' => false,
+          'message' => 'Failed to create property',
+          'rawResponse' => $propertyResult,
+        ];
+      }
+
+      // Step 2: Create Request
+      $requestMutation = <<<GQL
+        mutation CreateRequest(\$input: RequestCreateInput!) {
+          requestCreate(input: \$input) {
+            request {
+              id
+            }
+            userErrors {
+              message
+              path
+            }
+          }
+        }
+      GQL;
+
+      $requestPayload = [
+        'input' => [
+          'clientId' => $clientId,
+          'propertyId' => $propertyId,
+          'title' => 'Window Cleaning Request',
+          'requestDetails' => [
+            'form' => [
+              'sections' => [[
+                'label' => 'Job Details',
+                'items' => array_filter([
+                  [
+                    'label' => 'Description',
+                    'answerText' => sanitize_text_field($data['description'] ?? ''),
+                  ],
+                  [
+                    'label' => 'Arrival Time',
+                    'answerText' => implode(', ', $data['arrivalTimes'] ?? []),
+                  ],
+                  [
+                    'label' => 'Start Date',
+                    'answerText' => $data['date1'] ?? '',
+                  ],
+                  [
+                    'label' => 'End Date',
+                    'answerText' => $data['date2'] ?? '',
+                  ],
+                  [
+                    'label' => 'Scope',
+                    'answerText' => $data['scope'] ?? '',
+                  ],
+                  [
+                    'label' => 'Window Count',
+                    'answerText' => $data['windowCount'] ?? '',
+                  ],
+                ], fn($f) => !empty($f['answerText']))
+              ]]
+            ]
+          ]
+        ]
+      ];
+
+
+      $requestResponse = $this->client->post('', [
+        'headers' => $this->headers(),
+        'json' => ['query' => $requestMutation, 'variables' => $requestPayload],
+      ]);
+
+      $requestResult = json_decode($requestResponse->getBody(), true);
+      $request = $requestResult['data']['requestCreate']['request'] ?? null;
+
+      if (!$request) {
+        return [
+          'success' => false,
+          'message' => 'Failed to create request',
+          'rawResponse' => $requestResult,
+        ];
+      }
+
+      return [
+        'success' => true,
+        'message' => 'Request created successfully',
+        'requestId' => $request['id'],
+        'rawResponse' => $requestResult,
+      ];
+    } catch (\Exception $e) {
+      return [
+        'success' => false,
+        'message' => 'Request creation exception',
+        'details' => $e->getMessage(),
+      ];
+    }
   }
 }
